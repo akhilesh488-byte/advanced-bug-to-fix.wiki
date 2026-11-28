@@ -24,6 +24,8 @@ flowchart TD
     D -->|generates| E[LLM2 report]
     E --> F["<b>LLM3 (Finalizer)</b><br/>Tools: read_file, run_shell, submit_verdict"]
     F -->|generates| G[Final readable report]
+```
+
 ---
 
 ## Transparency
