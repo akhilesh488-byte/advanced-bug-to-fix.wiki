@@ -2,7 +2,7 @@
 
 An agent capable of finding bugs and errors in a large repository and solving them in an isolated environment yet keeping track of each of the trials.
 
-This is done using 3 LLMs, each having their own task and the mode of communication is through generating reports about the analysis they made.
+This is done using 3 LLMs, each having their own task and the mode of communication is through report they generate after the execution of their tasks.
 
 ---
 
