@@ -16,11 +16,14 @@ This is done using 3 LLMs, each having their own task and the mode of communicat
 
 ## Pipeline
 
-- List of files in `target_repo` 
-  -> **LLM1** (`tools`: `read_file`, `run_shell`, `search_code`, `submit_context_report`) -> generates `LLM1 report`
-  -> **LLM2** (`tools`: `edit_file`, `read_file`, `run_shell`, `create_branch`, `discard_attempt`, `commit_changes`, `write_file`, `submit_fix_result`) -> generates `LLM2 report`
-  -> **LLM3** (`tools`: `read_file`, `run_shell`, `submit_verdict`) -> generates final readable report[cite: 1]
-
+```mermaid
+flowchart TD
+    A[List of files in target_repo] --> B["<b>LLM1 (Bug Tracer)</b><br/>Tools: read_file, run_shell, search_code, submit_context_report"]
+    B -->|generates| C[LLM1 report]
+    C --> D["<b>LLM2 (Experimenter)</b><br/>Tools: edit_file, read_file, run_shell, create_branch,<br/>discard_attempt, commit_changes, write_file, submit_fix_result"]
+    D -->|generates| E[LLM2 report]
+    E --> F["<b>LLM3 (Finalizer)</b><br/>Tools: read_file, run_shell, submit_verdict"]
+    F -->|generates| G[Final readable report]
 ---
 
 ## Transparency
