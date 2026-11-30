@@ -39,18 +39,31 @@ flowchart TD
 
 ### 2. Nodes & Conditional Routing Specification
 
+
+
 | Step | Node | Responsibility | Conditional Exit / Routing |
+
 | :--- | :--- | :--- | :--- |
+
 | **1** | `ingest_request` | Validates non-empty `user_prompt` and valid `github_url`. | Routes to `fail_handler` if inputs are invalid; otherwise proceeds to `clone_repo`. |
+
 | **2** | `clone_repo` | Clones the target repository locally into `target_repo`. | Routes to `fail_handler` on Git/network error; otherwise proceeds to `scan_repo_files`. |
-| **3** | `scan_repo_files` | Walks `target_repo` (ignoring `.git`, `.venv`, `node_modules`, lockfiles) and builds the `dict[str, int]` file-to-line-count manifest. | Routes to `fail_handler` if no valid source files are found; otherwise proceeds to `initialize_agents`. |
-| **4** | `initialize_agents` | Initializes `LLM1`, `LLM2`, and `LLM3` clients and binds their respective tool registries. | Routes to `fail_handler` if model/API initialization fails; otherwise proceeds to `init_sandbox_container`. |
-| **5** | `init_sandbox_container` | Verifies Docker daemon availability, builds/selects the image (from repo `Dockerfile` or `requirements.txt` + pinned base image), spins up an isolated container with a random name (retrying automatically on name conflict), installs dependencies, and registers the container ID in `active_containers`. | Routes to `fail_handler` with clear environment diagnostics if Docker is unavailable, required setup files are missing, or container creation fails; otherwise proceeds to `run_agent1`. |
-| **6** | `run_agent1` | Executes the **Agent 1 (Bug Tracer)** subgraph inside the active container, saves `LLM1 report`, and destroys the container upon completion. | Routes to `fail_handler` if `LLM1 report` is missing or empty; otherwise proceeds to `run_agent2`. |
-| **7** | `run_agent2` | Spins up a clean container on a dedicated fix branch (registering it in `active_containers`), executes the **Agent 2 (Experimenter)** subgraph, captures `LLM2 report` + `git diff`, and destroys the container in a `finally` block. | • Missing/empty report → `fail_handler`<br>• `NEEDS_REINVESTIGATION` (`retries < 1`) → loops back to `init_sandbox_container`<br>• `PATCH_READY` → proceeds to `run_agent3` |
-| **8** | `run_agent3` | Spins up a clean verification container (registering it in `active_containers`), executes the **Agent 3 (Finalizer)** subgraph to audit `git diff`, run adversarial edge-case tests, and verify integration, then destroys the container in a `finally` block. | • Missing/empty report → `fail_handler`<br>• `REJECTED` (`rejections < 2`) → loops back to `run_agent2` with critique<br>• `APPROVED` → proceeds to `finalize_success` |
-| **9** | `finalize_success` | Merges the verified patch cleanly into `target_repo`, verifies `active_containers` is empty, and outputs the final technical `LLM3` engineering report. | Terminates pipeline at `END` with **Success**. |
-| **—** | `fail_handler` | Force-removes any remaining container IDs in `active_containers` and prints the exact `failed_stage` and `failure_reason` for clear debugging and user visibility. | Terminates pipeline at `END` with **Failure**. |
+
+| **3** | `scan_repo_files` | Walks `target_repo` (ignoring `.git`, `.venv`, `node_modules`, lockfiles) and records file paths with exact line counts. | Routes to `fail_handler` if no valid source files are found; otherwise proceeds to `initialize_agents`. |
+
+| **4** | `initialize_agents` | Initializes `LLM1`, `LLM2`, and `LLM3` clients and binds their respective tool registries. | Routes to `fail_handler` if initialization fails; otherwise proceeds to `run_agent1`. |
+
+| **5** | `run_agent1` | Provisions an isolated sandbox, executes the **Agent 1 (Bug Tracer)** subgraph, saves `LLM1 report`, and tears down the sandbox in a `finally` block. | Routes to `fail_handler` if `LLM1 report` is missing or empty; otherwise proceeds to `run_agent2`. |
+
+| **6** | `run_agent2` | Provisions an isolated container with a dedicated fix branch, executes the **Agent 2 (Experimenter)** subgraph, and captures `LLM2 report` + `git diff`. | • Missing/empty report → `fail_handler`<br>• `NEEDS_REINVESTIGATION` (`retries < 1`) → loops back to `run_agent1`<br>• `PATCH_READY` → proceeds to `run_agent3` |
+
+| **7** | `run_agent3` | Executes the **Agent 3 (Finalizer)** subgraph to audit `git diff`, run adversarial edge-case tests, and verify integration. | • Missing/empty report → `fail_handler`<br>• `REJECTED` (`rejections < 2`) → loops back to `run_agent2` with critique<br>• `APPROVED` → proceeds to `finalize_success` |
+
+| **8** | `finalize_success` | Merges the verified patch cleanly into `target_repo`, destroys remaining containers, and outputs the final `LLM3` engineering report. | Terminates pipeline at `END` with **Success**. |
+
+| **—** | `fail_handler` | Prints the exact `failed_stage` and `failure_reason` for clear debugging and user visibility. | Terminates pipeline at `END` with **Failure**. |
+
+
 ---
 
 ### 3. Shared `PipelineState` Contract
