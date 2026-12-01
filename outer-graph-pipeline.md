@@ -8,31 +8,49 @@ The outer LangGraph state machine manages deterministic setup, fail-fast error h
 
 ```mermaid
 flowchart TD
-    START([START]) --> N1[<b>Node 1: ingest_request</b><br/>Validates user_prompt + github_url]
-    N1 --> N2[<b>Node 2: clone_repo</b><br/>Clones repository into local target_repo]
+    START([START]) --> N1
 
-    N2 -->|Clone failed| FAIL[<b>Node: fail_handler</b><br/>Logs exact stage & failure reason]
-    N2 -->|OK| N3[<b>Node 3: scan_repo_files</b><br/>Builds file list with line counts<br/>ignores .git, .venv, node_modules]
+    N1["<b>Node 1: ingest_request</b><br/>Validates non-empty prompt & git URL"]
+    N1 -->|Invalid inputs| FAIL
+    N1 -->|Valid| N2
 
-    N3 -->|Empty / No valid files| FAIL
-    N3 -->|OK| N4[<b>Node 4: initialize_agents</b><br/>Binds LLM1, LLM2, LLM3 + tools]
+    N2["<b>Node 2: clone_repo</b><br/>Clones repository into target_repo"]
+    N2 -->|Git / network error| FAIL
+    N2 -->|Cloned| N3
 
-    N4 -->|Init / API / Model error| FAIL
-    N4 -->|OK| N5[<b>Node 5: run_agent1</b><br/>Spins up sandbox → Runs Agent 1 → Destroys sandbox]
+    N3["<b>Node 3: scan_repo_files</b><br/>Walks target_repo & builds file-to-line-count map"]
+    N3 -->|No valid source files| FAIL
+    N3 -->|Manifest ready| N4
 
-    N5 -->|Missing / Empty LLM1 report| FAIL
-    N5 -->|OK| N6[<b>Node 6: run_agent2</b><br/>Spins up container + fix branch → Runs Agent 2]
+    N4["<b>Node 4: initialize_agents</b><br/>Binds LLM1, LLM2, LLM3 & tool registries"]
+    N4 -->|Init failure| FAIL
+    N4 -->|Ready| N5
 
-    N6 -->|Missing / Empty LLM2 report| FAIL
-    N6 -->|NEEDS_REINVESTIGATION<br/>& retries < 1| N5
-    N6 -->|PATCH_READY| N7[<b>Node 7: run_agent3</b><br/>Audits git diff + adversarial edge-case<br/>& integration checks]
+    N5["<b>Node 5: init_sandbox_container</b><br/>Checks Docker + repo Dockerfile, builds image,<br/>boots single session container & sets:<br/>agent2_max_tries = 3 | a2_fallback_used = False | a3_rectification_used = False"]
+    N5 -->|Docker / Dockerfile error| FAIL
+    N5 -->|Container active| N6
 
-    N7 -->|Missing / Empty LLM3 report| FAIL
-    N7 -->|REJECTED<br/>& rejections < 2| N6
-    N7 -->|APPROVED| N8[<b>Node 8: finalize_success</b><br/>Merges patch to target_repo, cleans up<br/>container, outputs LLM3 report]
+    N6["<b>Node 6: run_agent1 (Bug Tracer)</b><br/>Resets workspace to clean base commit,<br/>runs 1 trace pass & updates llm1_report"]
+    N6 -->|Missing / empty report| FAIL
+    N6 -->|Diagnosis ready| N7
 
-    FAIL --> END([END])
-    N8 --> END
+    N7["<b>Node 7: run_agent2 (Experimenter)</b><br/>Wipes scratch files, creates/updates fix branch,<br/>runs up to agent2_max_tries hypotheses,<br/>appending each attempt & failure reason to trial_history"]
+    N7 -->|Missing / empty report| FAIL
+    N7 -->|"All 3 tries failed &<br/>not a2_fallback_used<br/>(set a2_fallback_used=True, max_tries=1)"| N6
+    N7 -->|"PATCH_READY or<br/>retries exhausted"| N8
+
+    N8["<b>Node 8: run_agent3 (Gatekeeper)</b><br/>Audits git diff, edge cases & trial_history"]
+    N8 -->|Missing / empty report| FAIL
+    N8 -->|"REJECTED (Root Cause) &<br/>not a3_rectification_used<br/>(Internal Report; set used=True, max_tries=1)"| N6
+    N8 -->|"REJECTED (Patch/Edge Case) &<br/>not a3_rectification_used<br/>(Internal Report; set used=True, max_tries=1)"| N7
+    N8 -->|"APPROVED<br/>(Writes Final User Report)"| N9
+    N8 -->|"UNRESOLVED & a3_rectification_used<br/>(Writes Final User Report)"| FAIL
+
+    N9["<b>Node 9: finalize_success</b><br/>Merges verified patch into target_repo,<br/>destroys session container & outputs Final User Report"]
+    FAIL["<b>fail_handler</b><br/>Force-removes session container,<br/>outputs failure diagnostics / Final User Report"]
+
+    N9 --> END([END])
+    FAIL --> END
 ```
 
 ---
