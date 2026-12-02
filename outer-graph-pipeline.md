@@ -8,48 +8,28 @@ The outer LangGraph state machine manages deterministic setup, fail-fast error h
 
 ```mermaid
 flowchart TD
-    START([START]) --> N1
+    START([START]) --> SETUP["<b>Nodes 1–5: Setup & Single Sandbox</b><br/>Ingest → Clone → Scan → Init Agents → Boot Container<br/><i>(max_tries=3, a2_fallback=False, a3_rectify=False)</i>"]
+    SETUP -->|Setup / Docker error| FAIL
+    SETUP -->|Ready| A1
 
-    N1["<b>Node 1: ingest_request</b><br/>Validates non-empty prompt & git URL"]
-    N1 -->|Invalid inputs| FAIL
-    N1 -->|Valid| N2
+    A1["<b>Node 6: Agent 1 (Tracer)</b><br/>Reset to base commit → Diagnose root cause (1 pass)"]
+    A1 -->|Empty report| FAIL
+    A1 --> A2
 
-    N2["<b>Node 2: clone_repo</b><br/>Clones repository into target_repo"]
-    N2 -->|Git / network error| FAIL
-    N2 -->|Cloned| N3
+    A2["<b>Node 7: Agent 2 (Experimenter)</b><br/>Try up to <b>agent2_max_tries</b> distinct hypotheses<br/><i>(Logs every attempt & failure reason)</i>"]
+    A2 -->|Empty report| FAIL
+    A2 -->|"Proven wrong diagnosis OR 3 tries failed<br/>(if not a2_fallback: set a2_fallback=True,<br/>max_tries = max(1, 3 - tries_used))"| A1
+    A2 -->|"Patch ready OR retries exhausted"| A3
 
-    N3["<b>Node 3: scan_repo_files</b><br/>Walks target_repo & builds file-to-line-count map"]
-    N3 -->|No valid source files| FAIL
-    N3 -->|Manifest ready| N4
+    A3["<b>Node 8: Agent 3 (Gatekeeper)</b><br/>Audits git diff, edge cases & full trial log"]
+    A3 -->|Empty report| FAIL
+    A3 -->|"<b>APPROVED</b><br/>(Final User Report)"| OK["<b>Node 9: finalize_success</b><br/>Merge patch & destroy container"]
+    A3 -->|"<b>UNSOLVABLE</b> or <b>a3_rectify == True</b><br/>(Final User Report)"| FAIL
+    A3 -->|"<b>Agent 1 Fault</b> & not a3_rectify<br/>(Internal Report; set a3_rectify=True,<br/>a2_fallback=True, max_tries=1)"| A1
+    A3 -->|"<b>Agent 2 Fault</b> & not a3_rectify<br/>(Internal Report; set a3_rectify=True,<br/>a2_fallback=True, max_tries=1)"| A2
 
-    N4["<b>Node 4: initialize_agents</b><br/>Binds LLM1, LLM2, LLM3 & tool registries"]
-    N4 -->|Init failure| FAIL
-    N4 -->|Ready| N5
-
-    N5["<b>Node 5: init_sandbox_container</b><br/>Checks Docker + repo Dockerfile, builds image,<br/>boots single session container & sets:<br/>agent2_max_tries = 3 | a2_fallback_used = False | a3_rectification_used = False"]
-    N5 -->|Docker / Dockerfile error| FAIL
-    N5 -->|Container active| N6
-
-    N6["<b>Node 6: run_agent1 (Bug Tracer)</b><br/>Resets workspace to clean base commit,<br/>runs 1 trace pass & updates llm1_report"]
-    N6 -->|Missing / empty report| FAIL
-    N6 -->|Diagnosis ready| N7
-
-    N7["<b>Node 7: run_agent2 (Experimenter)</b><br/>Wipes scratch files, creates/updates fix branch,<br/>runs up to agent2_max_tries hypotheses,<br/>appending each attempt & failure reason to trial_history"]
-    N7 -->|Missing / empty report| FAIL
-    N7 -->|"All 3 tries failed &<br/>not a2_fallback_used<br/>(set a2_fallback_used=True, max_tries=1)"| N6
-    N7 -->|"PATCH_READY or<br/>retries exhausted"| N8
-
-    N8["<b>Node 8: run_agent3 (Gatekeeper)</b><br/>Audits git diff, edge cases & trial_history"]
-    N8 -->|Missing / empty report| FAIL
-    N8 -->|"REJECTED (Root Cause) &<br/>not a3_rectification_used<br/>(Internal Report; set used=True, max_tries=1)"| N6
-    N8 -->|"REJECTED (Patch/Edge Case) &<br/>not a3_rectification_used<br/>(Internal Report; set used=True, max_tries=1)"| N7
-    N8 -->|"APPROVED<br/>(Writes Final User Report)"| N9
-    N8 -->|"UNRESOLVED & a3_rectification_used<br/>(Writes Final User Report)"| FAIL
-
-    N9["<b>Node 9: finalize_success</b><br/>Merges verified patch into target_repo,<br/>destroys session container & outputs Final User Report"]
-    FAIL["<b>fail_handler</b><br/>Force-removes session container,<br/>outputs failure diagnostics / Final User Report"]
-
-    N9 --> END([END])
+    FAIL["<b>fail_handler</b><br/>Destroy container & output final report/error"]
+    OK --> END([END])
     FAIL --> END
 ```
 
