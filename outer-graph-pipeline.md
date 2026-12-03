@@ -40,7 +40,8 @@ flowchart TD
     N7 -->|"PATCH_READY or<br/>retries exhausted"| N8
 
     N8["<b>Node 8: run_agent3 (Gatekeeper)</b><br/>Audits git diff, edge cases & trial_history"]
-    N8 -->|Missing / empty report| FAIL
+    N8 -->|"Missing / empty report &<br/>not a3_empty_retried<br/>(set a3_empty_retried=True)"| N8
+    N8 -->|"Missing / empty report &<br/>a3_empty_retried"| FAIL
     N8 -->|"REJECTED (Agent 1 Fault) &<br/>not a3_rectification_used<br/>(Internal Report; set a3_rectification_used=True,<br/>a2_fallback_used=True, agent2_max_tries=1)"| N6
     N8 -->|"REJECTED (Agent 2 Fault) &<br/>not a3_rectification_used<br/>(Internal Report; set a3_rectification_used=True,<br/>a2_fallback_used=True, agent2_max_tries=1)"| N7
     N8 -->|"APPROVED<br/>(Writes Final User Report)"| N9
