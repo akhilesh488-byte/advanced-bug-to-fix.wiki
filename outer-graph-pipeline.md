@@ -31,17 +31,16 @@ flowchart TD
     N5 -->|Container active| N6
 
     N6["<b>Node 6: run_agent1 (Bug Tracer)</b><br/>Resets workspace to clean base commit,<br/>runs 1 trace pass & updates llm1_report"]
-    N6 -->|Missing / empty report| FAIL
+    N6 -->|Max tool calls exceeded| FAIL
     N6 -->|Diagnosis ready| N7
 
-    N7["<b>Node 7: run_agent2 (Experimenter)</b><br/>Wipes scratch files, creates/updates fix branch,<br/>runs up to agent2_max_tries hypotheses,<br/>appending each attempt & failure reason to trial_history"]
-    N7 -->|Missing / empty report| FAIL
-    N7 -->|"Proven Agent 1 fault OR all tries failed<br/>& not a2_fallback_used<br/>(set a2_fallback_used=True,<br/>agent2_max_tries = max(1, 3 - tries_used))"| N6
+    N7["<b>Node 7: run_agent2 (Experimenter)</b><br/>Wipes scratch files, creates/updates fix branch,<br/>runs up to agent2_max_tries hypotheses,<br/>updates agent2_max_tries = max(1, remaining) & appends to trial_history"]
+    N7 -->|Max tool calls exceeded| FAIL
+    N7 -->|"Proven Agent 1 fault OR all tries failed<br/>& not a2_fallback_used<br/>(set a2_fallback_used=True)"| N6
     N7 -->|"PATCH_READY or<br/>retries exhausted"| N8
 
     N8["<b>Node 8: run_agent3 (Gatekeeper)</b><br/>Audits git diff, edge cases & trial_history"]
-    N8 -->|"Missing / empty report &<br/>not a3_empty_retried<br/>(set a3_empty_retried=True)"| N8
-    N8 -->|"Missing / empty report &<br/>a3_empty_retried"| FAIL
+    N8 -->|Max tool calls exceeded| FAIL
     N8 -->|"REJECTED (Agent 1 Fault) &<br/>not a3_rectification_used<br/>(Internal Report; set a3_rectification_used=True,<br/>a2_fallback_used=True, agent2_max_tries=1)"| N6
     N8 -->|"REJECTED (Agent 2 Fault) &<br/>not a3_rectification_used<br/>(Internal Report; set a3_rectification_used=True,<br/>a2_fallback_used=True, agent2_max_tries=1)"| N7
     N8 -->|"APPROVED<br/>(Writes Final User Report)"| N9
