@@ -31,8 +31,7 @@ src/billing/utils.py (110 lines)
      - **Inside a function:** Outputs `src/billing/processor.py:214 — inside function calculate_tax()` so Agent 1 can immediately extract `calculate_tax`.
      - **Outside any function:** Outputs `src/billing/processor.py:12 — [MODULE LEVEL: not inside any function — read file lines 1-50]` so Agent 1 reads the top-level code instead of hunting for a non-existent function.
 
-4. **`run_shell(command)` (Pre-Provisioned Sandbox)**
-   - Executes inside an isolated container managed by the orchestrator, allowing Agent 1 to run tests, insert temporary `print` probes, execute isolated snippets, and verify the exact root cause.
-
+4. **`probe_file` + `run_shell` (Sandbox Diagnostic Probing)**
+    - Added dedicated scratch/probe capability inside the container so Agent 1 can inject temporary logging or run standalone reproduction scripts—while strictly prohibiting it from writing production fixes (which stays Agent 2's job).
 5. **`submit_context_report(...)`**
    - Submits the verified root cause, runtime proof, and affected locations—signaling the host orchestrator to tear down Agent 1's sandbox cleanly and hand off to Agent 2.
